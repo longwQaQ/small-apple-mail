@@ -57,7 +57,7 @@ func (b *Broker) Verify2FA(ctx context.Context, kind, pendingID, code string, ph
 	case LoginStateAppleAccount:
 		pending, ok := b.appleManage.get(pendingID)
 		if !ok {
-			return ICloudSession{}, fmt.Errorf("登录挑战已过期，请重新登录")
+			return ICloudSession{}, errCode("apple_challenge_expired", "本次验证已过期，请重新登录后获取新验证码", false)
 		}
 		session, err := NewAppleAuthClient().SubmitAppleAccountManage2FA(ctx, pending, code, phoneNumber)
 		if err == nil {
@@ -67,7 +67,7 @@ func (b *Broker) Verify2FA(ctx context.Context, kind, pendingID, code string, ph
 	case LoginStateICloudWeb:
 		pending, ok := b.iCloudWeb.get(pendingID)
 		if !ok {
-			return ICloudSession{}, fmt.Errorf("登录挑战已过期，请重新登录")
+			return ICloudSession{}, errCode("apple_challenge_expired", "本次验证已过期，请重新登录后获取新验证码", false)
 		}
 		session, err := NewAppleAuthClient().Submit2FA(ctx, pending, code)
 		if err == nil {

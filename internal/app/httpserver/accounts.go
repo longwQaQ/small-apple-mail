@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/http"
 	"small-apple-mail/internal/app/domain"
+	"small-apple-mail/internal/app/protocol"
 	"small-apple-mail/internal/app/repository"
 	"small-apple-mail/internal/app/security"
 	"strings"
@@ -198,7 +199,8 @@ func (s *Server) saveConnection(w http.ResponseWriter, r *http.Request) {
 	result, err := s.protocols.StartLogin(r.Context(), kind, appleID, password, method)
 	password = ""
 	if err != nil {
-		writeErr(w, r, 502, "apple_login_failed", err.Error(), true, nil)
+		status, message, retryable := protocol.LoginErrorResponse(err)
+		writeErr(w, r, status, "apple_login_failed", message, retryable, nil)
 		return
 	}
 	if result.Needs2FA {
@@ -240,7 +242,8 @@ func (s *Server) verifyConnection(w http.ResponseWriter, r *http.Request) {
 	}
 	session, err := s.protocols.Verify2FA(r.Context(), kind, body.PendingID, body.Code, body.PhoneNumber)
 	if err != nil {
-		writeErr(w, r, 502, "apple_2fa_failed", err.Error(), true, nil)
+		status, message, retryable := protocol.LoginErrorResponse(err)
+		writeErr(w, r, status, "apple_2fa_failed", message, retryable, nil)
 		return
 	}
 	secretJSON, _ := json.Marshal(session)

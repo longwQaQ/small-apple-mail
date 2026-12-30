@@ -1,4 +1,4 @@
-import {request, setCSRF} from './api.js?v=1.0.0';
+import {request, setCSRF} from './api.js?v=1.1.2';
 import {setButtonBusy} from './components.js?v=1.0.2';
 
 const form = document.querySelector('#login-form');

@@ -30,3 +30,31 @@ func TestProtocolHTTPErrorsDoNotExposeCredentials(t *testing.T) {
 		}
 	}
 }
+
+func TestAppleVerificationErrors(t *testing.T) {
+	for _, tc := range []struct {
+		upstream, status int
+		hint             string
+		retry            bool
+	}{
+		{400, 422, "验证码", false},
+		{401, 422, "验证码", false},
+		{403, 422, "验证码", false},
+		{429, 429, "频繁", true},
+		{503, 424, "稍后重试", true},
+	} {
+		client := &AppleAuthClient{httpClient: &http.Client{Transport: sessionTransport(func(r *http.Request) (*http.Response, error) {
+			return &http.Response{Request: r, StatusCode: tc.upstream, Header: make(http.Header), Body: io.NopCloser(strings.NewReader(`{"message":"synthetic-private-data"}`))}, nil
+		})}}
+		session := &appleAuthSession{Endpoints: appleAuthEndpointsForHost("www.icloud.com.cn")}
+		for _, err := range []error{
+			client.validateTrustedDeviceCode(t.Context(), session, "123456"),
+			client.validatePhoneSecurityCode(t.Context(), session, "123456", nil),
+		} {
+			status, message, retry := LoginErrorResponse(err)
+			if err == nil || status != tc.status || retry != tc.retry || !strings.Contains(message, tc.hint) || strings.Contains(message, "synthetic-private-data") {
+				t.Errorf("验证返回 %d，得到 %d %q retry=%v", tc.upstream, status, message, retry)
+			}
+		}
+	}
+}

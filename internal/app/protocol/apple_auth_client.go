@@ -607,7 +607,7 @@ func (c *AppleAuthClient) authSRP(ctx context.Context, session *appleAuthSession
 	}
 	status, _, err := c.do(ctx, session, http.MethodPost, session.Endpoints.Auth+"/signin/complete?isRememberMeEnabled=true", headers, completeBody, nil, true)
 	if status == http.StatusUnauthorized {
-		return false, errCode("apple_credentials_invalid", "Apple ID 或密码错误，请检查后重新协议登录", false)
+		return false, errCode("apple_credentials_invalid", "Apple 未接受账号或密码，请核对 Apple 账号和登录密码后重试", false)
 	}
 	return status == http.StatusConflict, err
 }
@@ -711,15 +711,7 @@ func (c *AppleAuthClient) primeAppleAccountManageState(ctx context.Context, sess
 
 func (c *AppleAuthClient) validateTrustedDeviceCode(ctx context.Context, session *appleAuthSession, code string) error {
 	body := map[string]any{"securityCode": map[string]string{"code": code}}
-	_, _, err := c.do(ctx, session, http.MethodPost, session.Endpoints.Auth+"/verify/trusteddevice/securitycode", session.twoFactorHeaders(), body, nil, false)
-	if err != nil {
-		var redirect appleDomainRedirectError
-		if errors.As(err, &redirect) {
-			return err
-		}
-		return errCode("apple_2fa_failed", "Apple 2FA 验证失败："+err.Error(), true)
-	}
-	return nil
+	return c.verifySecurityCode(ctx, session, "/verify/trusteddevice/securitycode", body)
 }
 
 func (c *AppleAuthClient) validatePhoneSecurityCode(ctx context.Context, session *appleAuthSession, code string, phoneNumber json.RawMessage) error {
@@ -732,11 +724,22 @@ func (c *AppleAuthClient) validatePhoneSecurityCode(ctx context.Context, session
 		"securityCode": map[string]string{"code": code},
 		"mode":         "sms",
 	}
-	_, _, err = c.do(ctx, session, http.MethodPost, session.Endpoints.Auth+"/verify/phone/securitycode", session.twoFactorHeaders(), body, nil, false)
-	if err != nil {
-		return errCode("apple_2fa_failed", "Apple 短信 2FA 验证失败："+err.Error(), true)
+	err = c.verifySecurityCode(ctx, session, "/verify/phone/securitycode", body)
+	// 短信验证不跨域重发验证码。
+	var redirect appleDomainRedirectError
+	if errors.As(err, &redirect) {
+		return errCode("apple_domain_switch_failed", "Apple 登录地区已切换，请重新登录后获取新验证码", false)
 	}
-	return nil
+	return err
+}
+
+func (c *AppleAuthClient) verifySecurityCode(ctx context.Context, session *appleAuthSession, path string, body map[string]any) error {
+	status, _, err := c.do(ctx, session, http.MethodPost, session.Endpoints.Auth+path, session.twoFactorHeaders(), body, nil, false)
+	switch status {
+	case http.StatusBadRequest, http.StatusUnauthorized, http.StatusForbidden:
+		return errCode("apple_2fa_rejected", "Apple 未通过验证码校验，请核对最新验证码或重新登录", false)
+	}
+	return err
 }
 
 func appleAccountFallbackPhoneNumber(phoneNumber json.RawMessage, fallbacks ...json.RawMessage) json.RawMessage {
@@ -998,7 +1001,7 @@ func (c *AppleAuthClient) do(ctx context.Context, session *appleAuthSession, met
 		return resp.StatusCode, data, redirect
 	}
 	if resp.StatusCode == http.StatusForbidden {
-		return resp.StatusCode, nil, withHTTPDetails(errCode("apple_login_forbidden", "Apple ID 或密码错误，或当前账号被限制登录", true), resp)
+		return resp.StatusCode, nil, withHTTPDetails(errCode("apple_login_forbidden", "Apple 拒绝了本次登录请求（HTTP 403），请检查账号状态或稍后再试", false), resp)
 	}
 	if allow409 && resp.StatusCode == http.StatusConflict {
 		return resp.StatusCode, data, nil

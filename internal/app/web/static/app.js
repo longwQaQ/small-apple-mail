@@ -2,7 +2,7 @@ import {renderInboxWorkspace} from './inbox.js?v=1.1.0';
 import {formatInterval, handleAutomationAction, jobTypeLabel, renderAutomationWorkspace, scheduleForm, scheduleInterval, schedulePayloadFromForm, schedulePayloadText} from './automations.js?v=1.1.1';
 import {handleMailboxAction, mailboxPurposeFields, renderMailboxWorkspace} from './mailboxes.js?v=1.1.0';
 import {connectionNames, creationAccountChoices, renderAccountList, updateCreationChoices} from './connections.js?v=1.0.0';
-import {api, setCSRF} from './api.js?v=1.1.1';
+import {api, setCSRF} from './api.js?v=1.1.2';
 import {closeDialog, emptyState, escapeHTML, formatTime, icons, metric, openDialog, setButtonBusy, statusBadge, toast} from './components.js?v=1.0.2';
 
 const content = document.querySelector('#page-content');

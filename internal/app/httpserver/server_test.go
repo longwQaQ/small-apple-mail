@@ -27,7 +27,10 @@ import (
 type envelope struct {
 	Data  json.RawMessage `json:"data"`
 	Error *struct {
-		Code string `json:"code"`
+		Code      string `json:"code"`
+		Message   string `json:"message"`
+		Retryable bool   `json:"retryable"`
+		RequestID string `json:"request_id"`
 	} `json:"error"`
 }
 

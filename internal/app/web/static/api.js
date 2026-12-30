@@ -17,7 +17,14 @@ export async function request(path, options = {}) {
   const requestID = response.headers.get('X-Request-ID') || '';
   if (response.status === 204) return null;
   let payload;
-  try { payload = await response.json(); } catch { throw new APIError(`服务器返回了无法解析的响应（HTTP ${response.status}）`, {status: response.status, requestID}); }
+  try {
+    payload = await response.json();
+  } catch {
+    const message = [502, 503, 504].includes(response.status)
+      ? `网关返回了错误页（HTTP ${response.status}），请稍后重试`
+      : `服务器返回了无法解析的响应（HTTP ${response.status}）`;
+    throw new APIError(message, {status: response.status, requestID});
+  }
   if (response.status === 401 && !path.endsWith('/session')) { location.href = '/login'; throw new APIError('登录状态已失效', {status: 401, code: 'auth_required', requestID}); }
   if (!response.ok || payload.error) {
     const error = payload.error || {};
