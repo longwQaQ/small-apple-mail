@@ -138,7 +138,7 @@ type appleAuthPendingStore struct {
 }
 
 func NewAppleAuthClient() *AppleAuthClient {
-	return &AppleAuthClient{httpClient: &http.Client{Timeout: 30 * time.Second}}
+	return &AppleAuthClient{httpClient: &http.Client{Transport: sharedAppleTransport, Timeout: 30 * time.Second}}
 }
 
 func newAppleAuthPendingStore() *appleAuthPendingStore {

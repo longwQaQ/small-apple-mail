@@ -39,7 +39,7 @@ type ICloudMailCleanupResult struct {
 }
 
 func NewICloudClient() *ICloudClient {
-	return &ICloudClient{client: &http.Client{Timeout: 30 * time.Second}}
+	return &ICloudClient{client: &http.Client{Transport: sharedAppleTransport, Timeout: 30 * time.Second}}
 }
 
 const mailboxSyncCursorOverlap = 2 * time.Minute

@@ -191,6 +191,19 @@ curl "$BASE_URL/api/leases/lease_xxx/code?after=2026-01-01T00:00:00Z&wait_second
 | SAM_SESSION_ABSOLUTE_HOURS | 168 | Session 绝对期限，范围 1–8760 小时 |
 | SAM_WORKER_CONCURRENCY | 3 | Worker 并发数，范围 1–16 |
 | SAM_TRUSTED_PROXY_CIDRS | 空 | 可信反向代理网段，多个 CIDR 用逗号分隔 |
+| SAM_ICLOUD_CN_DOH_URLS | 空 | 可选的中国区 iCloud 备用 DNS 查询地址，多个地址用英文逗号分隔 |
+
+### 中国区 iCloud 直连超时（可选）
+
+默认留空，程序沿用 Go 的系统解析、连接池和代理设置，不发起额外的 DNS 查询。只有部署环境经常无法直连中国区 iCloud 时，才需要设置 `SAM_ICLOUD_CN_DOH_URLS`，然后重启服务。使用 Docker Compose 时，更新 `.env` 后执行 `docker compose up -d`。
+
+选择你信任的 HTTPS DNS 服务，接口需支持 GET 查询参数 `name`、`type=A` 和 `application/dns-json` 响应。地址可以包含服务支持的查询参数，例如 `edns_client_subnet`。解析服务会看到请求来源 IP、待解析域名和配置的参数。程序不会转发 Apple 登录凭据、请求路径或邮件内容。
+
+启用后，仅直连 `*.icloud.com.cn:443` 的新连接使用以下策略，代理请求、国际区 iCloud 和 IMAP 保持原有行为。
+
+1. 优先复用 DNS 有效期内已通过 TLS 校验的备用地址，缓存失效后走系统解析。
+2. 默认连接 3 秒仍未完成或提前超时，程序向配置的服务并行查询 IPv4 地址。慢连接继续等待，立即返回的其他错误不会触发备用解析。
+3. 对候选地址去重，同时最多尝试两个备用地址。整个建连过程限时 12 秒，先通过原域名证书校验的连接用于发送请求。切换线路不会重放已发送的 HTTP 请求。
 
 ## 安全边界
 

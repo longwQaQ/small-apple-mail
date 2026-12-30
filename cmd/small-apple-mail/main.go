@@ -17,6 +17,7 @@ import (
 	"small-apple-mail/internal/app/domain"
 	"small-apple-mail/internal/app/events"
 	"small-apple-mail/internal/app/httpserver"
+	"small-apple-mail/internal/app/protocol"
 	"small-apple-mail/internal/app/providers"
 	"small-apple-mail/internal/app/repository"
 	"small-apple-mail/internal/app/security"
@@ -98,6 +99,7 @@ func serve(args []string) error {
 	if err = store.BootstrapAdmin(ctx, os.Getenv("SAM_ADMIN_USERNAME"), os.Getenv("SAM_ADMIN_PASSWORD")); err != nil {
 		return fmt.Errorf("初始化管理员: %w", err)
 	}
+	protocol.ConfigureICloudDNS(cfg.ICloudCNDoHURLs)
 	hub := events.New()
 	pool := worker.New(store, hub, logger, cfg.WorkerConcurrency)
 	connections := providers.Register(pool, store, hub)

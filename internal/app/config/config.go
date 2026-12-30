@@ -3,6 +3,7 @@ package config
 import (
 	"fmt"
 	"net"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -20,6 +21,7 @@ type Config struct {
 	SessionAbsoluteHours int
 	WorkerConcurrency    int
 	TrustedProxyCIDRs    []string
+	ICloudCNDoHURLs      []url.URL
 }
 
 func Load() (Config, error) {
@@ -40,6 +42,13 @@ func Load() (Config, error) {
 	}
 	if value := strings.TrimSpace(os.Getenv("SAM_TRUSTED_PROXY_CIDRS")); value != "" {
 		cfg.TrustedProxyCIDRs = splitNonEmpty(value)
+	}
+	for _, raw := range splitNonEmpty(os.Getenv("SAM_ICLOUD_CN_DOH_URLS")) {
+		u, err := url.Parse(raw)
+		if err != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil || u.Fragment != "" {
+			return cfg, fmt.Errorf("SAM_ICLOUD_CN_DOH_URLS 需要不含用户信息和片段的 HTTPS 地址")
+		}
+		cfg.ICloudCNDoHURLs = append(cfg.ICloudCNDoHURLs, *u)
 	}
 	if value := strings.TrimSpace(os.Getenv("SAM_COOKIE_SECURE")); value != "" {
 		cfg.CookieSecure = isTrue(value)
