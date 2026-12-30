@@ -3,7 +3,6 @@ package protocol
 import (
 	"encoding/json"
 	"net/http"
-	"regexp"
 	"sync"
 	"time"
 )
@@ -136,8 +135,6 @@ type mailSetResponse struct {
 	Updated    map[string]json.RawMessage `json:"updated"`
 	NotUpdated map[string]json.RawMessage `json:"notUpdated"`
 }
-
-var htmlTagRegex = regexp.MustCompile(`<[^>]+>`)
 
 var preferredICloudCookies = []string{
 	"X-APPLE-UNIQUE-CLIENT-ID",

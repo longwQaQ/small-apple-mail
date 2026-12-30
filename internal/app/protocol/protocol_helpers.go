@@ -1,7 +1,6 @@
 package protocol
 
 import (
-	"regexp"
 	"strings"
 	"time"
 )
@@ -32,25 +31,4 @@ func firstNonZeroTime(values ...time.Time) time.Time {
 
 func normalizeICloudIMAPEmail(value string) string {
 	return strings.ToLower(strings.TrimSpace(value))
-}
-
-var (
-	contextOTPRegex = regexp.MustCompile(`(?i)(?:openai|chatgpt|otp|code|verification|验证码|验证|代码)[^\d]{0,80}(\d{6})`)
-	plainOTPRegex   = regexp.MustCompile(`\b(\d{6})\b`)
-)
-
-func extractOTP(text string) string {
-	if matches := contextOTPRegex.FindStringSubmatch(text); len(matches) == 2 && validOTP(matches[1]) {
-		return matches[1]
-	}
-	for _, matches := range plainOTPRegex.FindAllStringSubmatch(text, -1) {
-		if len(matches) == 2 && validOTP(matches[1]) {
-			return matches[1]
-		}
-	}
-	return ""
-}
-
-func validOTP(code string) bool {
-	return len(code) == 6 && code != "000000"
 }

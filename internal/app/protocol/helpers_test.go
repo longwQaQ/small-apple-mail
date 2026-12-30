@@ -201,7 +201,7 @@ func TestICloudMailCookieAndParsingHelpers(t *testing.T) {
 		t.Fatal("iCloud 限额错误识别失败")
 	}
 	now := time.Now()
-	if got := mailboxSyncAfter(Mailbox{LastSyncAt: now.Add(-time.Minute)}, time.Time{}, now); got.IsZero() || !looksLikeVerificationText("Your code is 123456", "") {
+	if got := mailboxSyncAfter(Mailbox{LastSyncAt: now.Add(-time.Minute)}, time.Time{}, now); got.IsZero() {
 		t.Fatalf("syncAfter=%v", got)
 	}
 	if !shouldSkipSyncedThread(mailThread{ReceivedAt: now.Add(-time.Hour)}, now) || shouldSkipSyncedThread(mailThread{}, now) {
@@ -357,7 +357,7 @@ func TestIMAPAndFingerprintHelpers(t *testing.T) {
 	if got := decodeMIMEHeader(header.Get("Subject")); got != "测试" {
 		t.Fatalf("header=%q", got)
 	}
-	body := decodeICloudIMAPBody(mail.Header{"Content-Type": []string{"text/plain"}, "Content-Transfer-Encoding": []string{"base64"}}, []byte("SGVsbG8="))
+	body, _ := decodeICloudIMAPBody(mail.Header{"Content-Type": []string{"text/plain"}, "Content-Transfer-Encoding": []string{"base64"}}, []byte("SGVsbG8="))
 	if strings.TrimSpace(body) != "Hello" {
 		t.Fatalf("body=%q", body)
 	}

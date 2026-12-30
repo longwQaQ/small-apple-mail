@@ -133,7 +133,7 @@ func parseICloudIMAPMessage(item iCloudIMAPFetchedMessage) (ICloudSyncedMessage,
 		return ICloudSyncedMessage{}, "", false
 	}
 	bodyBytes, _ := io.ReadAll(io.LimitReader(msg.Body, 1<<20))
-	body := decodeICloudIMAPBody(msg.Header, bodyBytes)
+	body, source := decodeICloudIMAPBody(msg.Header, bodyBytes)
 	subject := decodeMIMEHeader(msg.Header.Get("Subject"))
 	from := decodeMIMEHeader(msg.Header.Get("From"))
 	receivedAt := time.Now()
@@ -151,8 +151,8 @@ func parseICloudIMAPMessage(item iCloudIMAPFetchedMessage) (ICloudSyncedMessage,
 		UID:        uid,
 		Subject:    subject,
 		From:       from,
-		Body:       normalizeMailBody(subject + "\n" + body),
-		LoginURL:   services.ExtractClaudeLoginURL(body),
+		Body:       body,
+		LoginURL:   services.ExtractClaudeLoginURL(source),
 		ReceivedAt: receivedAt,
 	}, recipients, true
 }
@@ -297,10 +297,11 @@ func decodeMIMEHeader(value string) string {
 	return strings.TrimSpace(decoded)
 }
 
-func decodeICloudIMAPBody(header mail.Header, body []byte) string {
+// 各 MIME 部分按自身类型转成正文，另保留解码后的原文供链接解析。
+func decodeICloudIMAPBody(header mail.Header, body []byte) (text, source string) {
 	disposition, _, _ := mime.ParseMediaType(header.Get("Content-Disposition"))
 	if strings.EqualFold(disposition, "attachment") {
-		return ""
+		return "", ""
 	}
 	mediaType, params, err := mime.ParseMediaType(header.Get("Content-Type"))
 	if err != nil {
@@ -310,27 +311,35 @@ func decodeICloudIMAPBody(header mail.Header, body []byte) string {
 	if strings.HasPrefix(strings.ToLower(mediaType), "multipart/") {
 		boundary := params["boundary"]
 		if boundary == "" {
-			return string(decoded)
+			return normalizeMailBody(string(decoded)), string(decoded)
 		}
 		reader := multipart.NewReader(bytes.NewReader(decoded), boundary)
-		var parts []string
+		var parts, sources []string
 		for i := 0; i < 30; i++ {
 			part, err := reader.NextPart()
 			if err != nil {
 				break
 			}
 			partBody, _ := io.ReadAll(io.LimitReader(part, 1<<20))
-			text := decodeICloudIMAPBody(mail.Header(part.Header), partBody)
-			if strings.TrimSpace(text) != "" {
+			text, source := decodeICloudIMAPBody(mail.Header(part.Header), partBody)
+			if text != "" {
 				parts = append(parts, text)
 			}
+			if source != "" {
+				sources = append(sources, source)
+			}
 		}
-		return strings.Join(parts, "\n")
+		return strings.Join(parts, "\n"), strings.Join(sources, "\n")
 	}
-	if mediaType == "text/plain" || mediaType == "text/html" || mediaType == "" {
-		return string(decoded)
+	switch mediaType {
+	case "text/plain":
+		source = string(decoded)
+		return strings.TrimSpace(strings.ReplaceAll(source, "\r\n", "\n")), source
+	case "text/html", "":
+		source = string(decoded)
+		return normalizeMailBody(source), source
 	}
-	return ""
+	return "", ""
 }
 
 func decodeICloudIMAPTransfer(encoding string, body []byte) []byte {

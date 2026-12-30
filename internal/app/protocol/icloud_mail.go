@@ -5,7 +5,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"html"
 	"io"
 	"net/http"
 	"net/mail"
@@ -14,6 +13,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"golang.org/x/net/html"
 
 	"small-apple-mail/internal/app/services"
 )
@@ -131,23 +132,6 @@ func mailboxSyncAfter(mailbox Mailbox, after time.Time, now time.Time) time.Time
 
 func shouldSkipSyncedThread(thread mailThread, after time.Time) bool {
 	return !after.IsZero() && !thread.ReceivedAt.IsZero() && thread.ReceivedAt.Before(after)
-}
-
-func looksLikeVerificationText(text, keyword string) bool {
-	if extractOTP(text) != "" {
-		return true
-	}
-	needles := []string{"openai", "chatgpt", "code", "otp", "verification", "verify", "验证码", "验证", "代码"}
-	if strings.TrimSpace(keyword) != "" {
-		needles = append(needles, strings.ToLower(strings.TrimSpace(keyword)))
-	}
-	lower := strings.ToLower(text)
-	for _, needle := range needles {
-		if needle != "" && strings.Contains(lower, needle) {
-			return true
-		}
-	}
-	return false
 }
 
 func (c *ICloudClient) CheckMailSession(ctx context.Context, session ICloudSession) error {
@@ -291,7 +275,7 @@ func (c *ICloudClient) threadMessagesForAliases(ctx context.Context, session ICl
 		folderName := firstNonEmpty(cleanMailFolder(meta.Folder), folder.Name)
 		from := addressSummary(meta.From)
 		recipients := mailMetadataRecipients(meta.To) + "\n" + mailMetadataRecipients(meta.CC) + "\n" + mailMetadataRecipients(meta.BCC)
-		bodyText := meta.Subject + "\n" + meta.Preview
+		bodyText := meta.Preview
 		partIDs := textPartIDs(meta.Parts)
 		if len(partIDs) > 0 {
 			detail, err := c.messageBody(ctx, session, folderName, uid, partIDs)
@@ -313,7 +297,7 @@ func (c *ICloudClient) threadMessagesForAliases(ctx context.Context, session ICl
 			Subject:    meta.Subject,
 			From:       from,
 			Body:       normalizeMailBody(bodyText),
-			LoginURL:   services.ExtractClaudeLoginURL(bodyText),
+			LoginURL:   services.ExtractClaudeLoginURL(meta.Subject + "\n" + bodyText),
 			ReceivedAt: receivedAt,
 		}
 		for _, mailboxID := range matchedMailboxIDs {
@@ -822,10 +806,48 @@ func containsFold(text, needle string) bool {
 }
 
 func normalizeMailBody(value string) string {
-	value = html.UnescapeString(value)
-	value = htmlTagRegex.ReplaceAllString(value, " ")
-	value = strings.Join(strings.Fields(value), " ")
-	return value
+	if !strings.Contains(value, "<") {
+		return strings.TrimSpace(html.UnescapeString(value))
+	}
+	// 只取正文文本，避免样式参数、脚本和注释里的数字被当作验证码。
+	z := html.NewTokenizer(strings.NewReader(value))
+	var text strings.Builder
+	var skip string
+	var separator byte
+	for token := z.Next(); token != html.ErrorToken; token = z.Next() {
+		switch token {
+		case html.StartTagToken, html.EndTagToken, html.SelfClosingTagToken:
+			name, _ := z.TagName()
+			if skip != "" {
+				if token == html.EndTagToken && string(name) == skip {
+					skip = ""
+				}
+				continue
+			}
+			switch string(name) {
+			case "style", "script", "title", "template":
+				if token == html.StartTagToken {
+					skip = string(name)
+				}
+			case "br", "p", "div", "tr", "li", "h1", "h2", "h3", "h4", "h5", "h6":
+				separator = '\n'
+			}
+		case html.TextToken:
+			if skip != "" {
+				continue
+			}
+			part := strings.Join(strings.Fields(string(z.Text())), " ")
+			if part == "" {
+				continue
+			}
+			if text.Len() > 0 {
+				text.WriteByte(separator)
+			}
+			text.WriteString(part)
+			separator = ' '
+		}
+	}
+	return text.String()
 }
 
 func cookieHeader(cookies []SessionCookie, rawURL string) string {

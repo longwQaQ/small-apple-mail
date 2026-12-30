@@ -9,7 +9,40 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"small-apple-mail/internal/app/services"
 )
+
+func TestIMAPMessageIgnoresNonBodyNumbers(t *testing.T) {
+	const start = "Subject: Weekly update\r\nContent-Type: text/html; charset=utf-8\r\n\r\n" +
+		`<html><head><title>Code: 123456</title><STYLE type="text/css">.text{mso-style-textfill-fill-gradientfill-stoplist:'0 100000\,100000'}</STYLE></head>` +
+		`<body><!-- verification code: 234567 --><script>var id = 345678</script>`
+	for _, tc := range []struct{ html, body, code string }{
+		{`<p style="color:#123456">News &amp; updates</p>`, "News & updates", ""},
+		{`<p>Your verification code is <b>100000</b></p>`, "Your verification code is 100000", "100000"},
+		{`<div>Hello!</div><p>Code: <b>0192</b><br>Expires soon.</p>`, "Hello!\nCode: 0192\nExpires soon.", "0192"},
+	} {
+		raw := start + tc.html + "</body></html>"
+		message, _, ok := parseICloudIMAPMessage(iCloudIMAPFetchedMessage{UID: "1", Raw: []byte(raw)})
+		if !ok || message.Body != tc.body {
+			t.Errorf("邮件正文 = %q，期望 %q", message.Body, tc.body)
+		}
+		if got := services.ExtractCode(message.Subject, message.Body); got.Code != tc.code {
+			t.Errorf("提取结果 = %q，期望 %q", got.Code, tc.code)
+		}
+	}
+}
+
+func TestIMAPPlainTextKeepsLineBreaksAndLiteralTags(t *testing.T) {
+	raw := "Subject: Sign in\r\nContent-Type: text/plain\r\n\r\nHello <reader>!\r\nCode: 0192\r\nExpires soon."
+	message, _, ok := parseICloudIMAPMessage(iCloudIMAPFetchedMessage{UID: "1", Raw: []byte(raw)})
+	if !ok || message.Body != "Hello <reader>!\nCode: 0192\nExpires soon." {
+		t.Errorf("纯文本正文 = %q", message.Body)
+	}
+	if code := services.ExtractCode(message.Subject, message.Body).Code; code != "0192" {
+		t.Errorf("独立行的验证码 = %q", code)
+	}
+}
 
 func TestICloudIMAPMessagesByMailboxMatchesRecipientAlias(t *testing.T) {
 	receivedAt := time.Date(2026, 7, 1, 5, 2, 50, 0, time.UTC)
@@ -30,7 +63,7 @@ func TestICloudIMAPMessagesByMailboxMatchesRecipientAlias(t *testing.T) {
 	if len(messages) != 1 {
 		t.Fatalf("matched messages = %d, want 1; got=%+v", len(messages), got)
 	}
-	if code := extractOTP(messages[0].Subject + "\n" + messages[0].Body); code != "246810" {
+	if code := services.ExtractCode(messages[0].Subject, messages[0].Body).Code; code != "246810" {
 		t.Fatalf("code = %q, want 246810; message=%+v", code, messages[0])
 	}
 	if messages[0].RemoteID != "imap:42" || messages[0].UID != "42" {
@@ -142,10 +175,10 @@ func TestICloudIMAPMessagesByMailboxMatchesMultipleRecipientAliases(t *testing.T
 		{UID: "102", Raw: []byte(rawTwo)},
 	}, mailboxes, time.Time{}, "ChatGPT")
 
-	if messages := got["mbx_one"]; len(messages) != 1 || extractOTP(messages[0].Subject+"\n"+messages[0].Body) != "111111" {
+	if messages := got["mbx_one"]; len(messages) != 1 || services.ExtractCode(messages[0].Subject, messages[0].Body).Code != "111111" {
 		t.Fatalf("mbx_one messages = %+v, want one message with code 111111", messages)
 	}
-	if messages := got["mbx_two"]; len(messages) != 1 || extractOTP(messages[0].Subject+"\n"+messages[0].Body) != "222222" {
+	if messages := got["mbx_two"]; len(messages) != 1 || services.ExtractCode(messages[0].Subject, messages[0].Body).Code != "222222" {
 		t.Fatalf("mbx_two messages = %+v, want one message with code 222222", messages)
 	}
 }
@@ -166,7 +199,7 @@ func TestICloudIMAPMessagesByMailboxIgnoresIMAPLoginEmail(t *testing.T) {
 		"Enter this temporary verification code to continue: 333333\r\n"
 
 	got := iCloudIMAPMessagesByMailbox([]iCloudIMAPFetchedMessage{{UID: "103", Raw: []byte(raw)}}, mailboxes, time.Time{}, "ChatGPT", "owner@icloud.com")
-	if messages := got["mbx_alias"]; len(messages) != 1 || extractOTP(messages[0].Subject+"\n"+messages[0].Body) != "333333" {
+	if messages := got["mbx_alias"]; len(messages) != 1 || services.ExtractCode(messages[0].Subject, messages[0].Body).Code != "333333" {
 		t.Fatalf("alias messages = %+v, want one message with code 333333", messages)
 	}
 	if len(got["mbx_login"]) != 0 {
